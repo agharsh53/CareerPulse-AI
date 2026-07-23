@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { getAccessToken, getRefreshToken, storeSession, clearSession } from '../utils/tokenStorage';
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
+const baseURL = import.meta.env.VITE_API_BASE_URL || 'https://careerpulse-ai-sq0a.onrender.com/api';
 
 const axiosClient = axios.create({ baseURL });
 

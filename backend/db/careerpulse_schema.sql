@@ -4,11 +4,11 @@
 -- Phase 2: Database Design
 -- =========================================================
 
-CREATE DATABASE IF NOT EXISTS careerpulse_ai
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
+-- CREATE DATABASE IF NOT EXISTS careerpulse_ai
+--   CHARACTER SET utf8mb4
+--   COLLATE utf8mb4_unicode_ci;
 
-USE careerpulse_ai;
+-- USE careerpulse_ai;
 
 -- ---------------------------------------------------------
 -- Table: users
