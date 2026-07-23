@@ -1,0 +1,45 @@
+# Render Blueprint (https://render.com/docs/blueprint-spec)
+#
+# Deploys only the backend. The frontend goes to Vercel (Phase 19 uses
+# Vercel specifically for its zero-config Vite/React static hosting +
+# preview deployments per PR) and MySQL goes to Railway (Render's own
+# managed Postgres has no first-party MySQL equivalent) — see
+# DEPLOYMENT.md for the full reasoning and step-by-step setup.
+#
+# Usage: Render dashboard → New → Blueprint → point at this repo.
+# Render finds this file automatically and provisions everything below.
+# Any env var marked `sync: false` is a secret you paste in manually
+# after the first deploy (Render refuses to store secrets in a file
+# that gets committed to git, which is exactly right).
+
+services:
+  - type: web
+    name: careerpulse-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: oregon
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # Railway MySQL connection string — see DEPLOYMENT.md Step 2 for
+      # exactly where to copy this from in the Railway dashboard.
+      # Format: jdbc:mysql://<host>:<port>/<database>?useSSL=true&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Generate with: openssl rand -base64 48
+      - key: JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # The deployed Vercel URL(s), comma-separated, no trailing slash.
+      # e.g. https://careerpulse-ai.vercel.app
+      - key: ALLOWED_ORIGINS
+        sync: false

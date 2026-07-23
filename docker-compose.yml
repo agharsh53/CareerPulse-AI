@@ -1,0 +1,79 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: careerpulse-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: careerpulse_ai
+      MYSQL_USER: ${DB_USERNAME:-careerpulse_ai}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-careerpulse_ai}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # Runs once, only when the data volume is empty (MySQL's own
+      # convention for /docker-entrypoint-initdb.d) — this is the same
+      # Phase 2 schema file, applied automatically instead of by hand.
+      - ./backend/db/careerpulse_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - careerpulse-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: careerpulse-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # Reuses the Phase 3 "prod" profile rather than introducing a
+      # separate "docker" one — application-prod.properties is already
+      # fully environment-variable-driven, which is exactly what a
+      # container needs.
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/careerpulse_ai?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: ${DB_USERNAME:-careerpulse_ai}
+      DB_PASSWORD: ${DB_PASSWORD:-careerpulse_ai}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your .env file — see .env.example}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - resume_uploads:/app/uploads/resumes
+    networks:
+      - careerpulse-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Baked in at BUILD time (see frontend/Dockerfile) — changing
+        # this after the image is built requires a rebuild, not just a
+        # container restart.
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api}
+    container_name: careerpulse-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    networks:
+      - careerpulse-net
+
+networks:
+  careerpulse-net:
+    driver: bridge
+
+volumes:
+  mysql_data:
+  resume_uploads:

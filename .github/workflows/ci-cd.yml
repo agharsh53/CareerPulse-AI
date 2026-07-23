@@ -1,0 +1,106 @@
+name: CI/CD
+
+# Runs on every push/PR so broken code never reaches main; only pushes
+# to main (i.e. merged PRs) go on to the deploy job. Render and Vercel
+# are also connected directly to this repo and will deploy on push by
+# themselves regardless of this file — the deploy job here is a
+# *gate*, not the only path to production. See DEPLOYMENT.md, "Two
+# ways this can trigger a deploy" for why both exist and how to pick one.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel a still-running run for the same branch when new commits land,
+# so CI doesn't queue up stale runs behind a fast series of pushes.
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (build + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # `verify` runs the full lifecycle: surefire (unit tests, Phase
+      # 18) in the `test` phase, then failsafe (integration tests) in
+      # `integration-test`/`verify`. Failsafe's tests use Testcontainers,
+      # which needs a Docker daemon — already present on GitHub's
+      # ubuntu-latest runners, no extra setup required.
+      - name: Run tests (unit + integration)
+        run: ./mvnw -B verify
+
+      - name: Publish test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: backend/target/surefire-reports/**
+          retention-days: 7
+
+      - name: Build jar
+        run: ./mvnw -B package -DskipTests
+
+      - name: Build Docker image
+        # Confirms the same Dockerfile Render builds from actually
+        # builds cleanly, before Render finds out the hard way.
+        run: docker build -t careerpulse-backend:ci .
+
+  frontend:
+    name: Frontend (build + lint)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - name: Build
+        run: npm run build
+        env:
+          # Points the CI build at the real deployed API so the build
+          # artifact matches what Vercel will actually produce; has no
+          # effect beyond this build step.
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'http://localhost:8080/api' }}
+
+  deploy:
+    name: Trigger deploys
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Deploy hook URLs are opaque, secret-bearing URLs from Render's
+      # and Vercel's own dashboards (Settings → Deploy Hooks). Stored
+      # as GitHub Actions repo secrets, never committed. If you'd
+      # rather rely solely on Render/Vercel's built-in "deploy on git
+      # push" behavior, delete this job — it's redundant with that,
+      # just gated on tests passing first instead of unconditional.
+      - name: Trigger Render deploy
+        if: vars.USE_DEPLOY_HOOKS == 'true'
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+
+      - name: Trigger Vercel deploy
+        if: vars.USE_DEPLOY_HOOKS == 'true'
+        run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK_URL }}"
