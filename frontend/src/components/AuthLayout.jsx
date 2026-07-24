@@ -52,7 +52,7 @@ function PulseLine() {
 
 export function AuthLayout({ eyebrow, title, subtitle, children }) {
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
+    <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, minHeight: '100vh', bgcolor: 'background.default' }}>
       {/* Brand panel — full left column on desktop, slim top band on mobile */}
       <Box
         sx={{
